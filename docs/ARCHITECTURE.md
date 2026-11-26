@@ -112,6 +112,8 @@ nodes.json, taxonomy.json ────────┘                           
 3. **Checks.** `propose_node` has a strict schema whose enums are the live branch, criterion, tag and node ids. `checkProposal()` adds what the schema cannot express: date rules, future dates only for `upcoming`, URL and title de-duplication (arXiv and Hugging Face paper URLs are normalised to one form), geo ranges and an origin point. A failed check goes back to the model as a tool error it can fix. Accepted proposals get a unique id, `status: "candidate"`, `added_by: "agent"` and `added_at`, and are appended to `data/nodes.json` one per line. A run proposes at most five nodes by default.
 4. **Pull request.** The workflow runs the full check suite, pushes `agent/candidates-<date>-<run>` and opens a PR labelled `agent` whose body lists each node with its reasons and evidence, the model's note and the run's token use. A hidden `<!-- agent-seen -->` block records every URL the run looked at, so later runs skip them. A PR opened with the workflow token does not trigger `pages.yml`, which is why the agent workflow runs the checks itself.
 
+Without the `ANTHROPIC_API_KEY` secret, the first step records a notice in the run summary and every later step is skipped, so the scheduled run succeeds instead of failing daily.
+
 Safety: the model has no tool that writes files or runs code; its only output is `propose_node`, and every value is checked before it reaches the file. Checkout runs with `persist-credentials: false`, so the agent step has no token that can push. Nothing reaches `main` without a human merge.
 
 ## Build

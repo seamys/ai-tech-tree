@@ -1,7 +1,7 @@
 name: Daily agent
 
 # Proposes candidate nodes once a day and opens a pull request for review.
-# Needs the ANTHROPIC_API_KEY repository secret, and "Allow GitHub Actions to
+# Needs the ANTHROPIC_API_KEY repository secret (without it, the run is skipped), and "Allow GitHub Actions to
 # create and approve pull requests" under Settings -> Actions -> General.
 on:
   schedule:
@@ -35,26 +35,46 @@ jobs:
       pull-requests: write # open the pull request
       issues: write # create the "agent" label on first use
     steps:
+      # Without an API key there is nothing to run: skip the rest instead of failing every day.
+      - name: Check for an API key
+        id: key
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "present=false" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Daily agent skipped::No ANTHROPIC_API_KEY repository secret is set. Add it under Settings > Secrets and variables > Actions to enable the agent."
+          {
+            echo "## Daily agent skipped"
+            echo ""
+            echo "No \`ANTHROPIC_API_KEY\` repository secret is set. Add it under Settings > Secrets and variables > Actions, and allow GitHub Actions to create pull requests under Settings > Actions > General."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@v7
+        if: steps.key.outputs.present == 'true'
         with:
           # The agent step must not see a token that can push.
           persist-credentials: false
 
       - uses: actions/setup-node@v7
+        if: steps.key.outputs.present == 'true'
         with:
           node-version-file: .nvmrc
 
       - name: Install dependencies
+        if: steps.key.outputs.present == 'true'
         run: |
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
 
       - name: Collect URLs from earlier agent pull requests
+        if: steps.key.outputs.present == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh pr list --label agent --state all --limit 100 --json body --jq '.[].body' > "$RUNNER_TEMP/seen.txt" || true
 
       - name: Run agent
         id: agent
+        if: steps.key.outputs.present == 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           AGENT_MAX_CANDIDATES: ${{ inputs.max_candidates || '5' }}
@@ -65,7 +85,7 @@ jobs:
       # Pull requests opened with the workflow token do not trigger other
       # workflows, so run the same checks as pages.yml here.
       - name: Check the proposal
-        if: steps.agent.outputs.count != '0'
+        if: steps.agent.outputs.count != '' && steps.agent.outputs.count != '0'
         run: |
           npm run validate
           npm run typecheck
@@ -75,7 +95,7 @@ jobs:
           npm run test:e2e
 
       - name: Open pull request
-        if: steps.agent.outputs.count != '0'
+        if: steps.agent.outputs.count != '' && steps.agent.outputs.count != '0'
         env:
           GH_TOKEN: ${{ github.token }}
           COUNT: ${{ steps.agent.outputs.count }}

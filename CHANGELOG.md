@@ -19,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 - With a node selected, the view no longer snaps back to it every minute when the clock updates.
+- The daily agent workflow skips cleanly, with a notice in the run summary, when the `ANTHROPIC_API_KEY` secret isn't set, instead of failing every day.
 
 ## [1.3.0] - 2026-11-20
 
